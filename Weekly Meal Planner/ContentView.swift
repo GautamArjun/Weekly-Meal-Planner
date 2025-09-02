@@ -13,6 +13,7 @@ struct ContentView: View {
     // Persistence keys
     private let vegetablesKey = "persisted_vegetables_v1"
     private let dishesKey = "persisted_dishes_v1"
+    private let orderVegetablesKey = "persisted_orderVegetables_v1"
     
     @State private var vegetables = ["Carrot", "Broccoli", "Spinach", "Tomato", "Peas", "Potato"]
     // Dish model supports images later
@@ -29,6 +30,9 @@ struct ContentView: View {
     
     // Store planned dishes per day and meal: ["Mon": ["Breakfast": ["Omelette", "Toast"]]]
     @State private var plannedMeals: [String: [String: [String]]] = [:]
+    
+    // Order list for vegetables (checklist)
+    @State private var orderVegetables: Set<String> = []
     
     // Sheet presentation for picking a dish
     @State private var isShowingDishPicker = false
@@ -110,9 +114,9 @@ struct ContentView: View {
                 .presentationDetents([.medium, .large])
             }
             
-            // Available Vegetables Tab
+            // Vegetables Tab
             VStack(alignment: .leading) {
-                // Updated heading style to match "Select a Day"
+                // Available Vegetables header
                 Text("Available Vegetables")
                     .font(.title2)
                     .bold()
@@ -142,6 +146,8 @@ struct ContentView: View {
                                 Button(role: .destructive) {
                                     if let idx = vegetables.firstIndex(of: veg) {
                                         vegetables.remove(at: idx)
+                                        // Also remove from order list if it existed
+                                        orderVegetables.remove(veg)
                                     }
                                 } label: {
                                     Image(systemName: "trash")
@@ -156,6 +162,76 @@ struct ContentView: View {
                     }
                     .padding(.horizontal)
                 }
+                
+                // Extra spacing between sections
+                Spacer().frame(height: 16)
+                
+                // Order Vegetables header styled like "Available Vegetables"
+                HStack {
+                    Text("Order Vegetables")
+                        .font(.title2)
+                        .bold()
+                    Spacer()
+                    Button("Clear") {
+                        orderVegetables.removeAll()
+                    }
+                    .disabled(orderVegetables.isEmpty)
+                }
+                .padding(.horizontal)
+                
+                // Order Vegetables content
+                Group {
+                    if vegetables.isEmpty {
+                        VStack(spacing: 8) {
+                            Image(systemName: "cart")
+                                .font(.system(size: 32))
+                                .foregroundStyle(.secondary)
+                            Text("No vegetables available to order.")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                    } else {
+                        // Keep a lightweight list-like checklist without full List chrome
+                        VStack(spacing: 0) {
+                            ForEach(vegetables, id: \.self) { veg in
+                                Button {
+                                    toggleOrder(for: veg)
+                                } label: {
+                                    HStack {
+                                        Text(veg)
+                                            .foregroundColor(.primary)
+                                        Spacer()
+                                        if orderVegetables.contains(veg) {
+                                            Image(systemName: "checkmark.circle.fill")
+                                                .foregroundStyle(.tint)
+                                        } else {
+                                            Image(systemName: "circle")
+                                                .foregroundStyle(.tertiary)
+                                        }
+                                    }
+                                    .padding(.horizontal)
+                                    .padding(.vertical, 10)
+                                }
+                                .buttonStyle(.plain)
+                                Divider()
+                                    .padding(.leading)
+                            }
+                        }
+                        .background(
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .fill(Color(.secondarySystemBackground))
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .strokeBorder(Color(.separator), lineWidth: 0.5)
+                        )
+                        .padding(.horizontal)
+                        .padding(.top, 6)
+                    }
+                }
+                
                 Spacer()
             }
             .tabItem {
@@ -222,12 +298,31 @@ struct ContentView: View {
         .onAppear {
             loadVegetables()
             loadDishes()
+            loadOrderVegetables()
+            // Clean up order list if it contains items not in current vegetables
+            orderVegetables = orderVegetables.intersection(vegetables)
         }
         .onChange(of: vegetables) {
             saveVegetables()
+            // Keep order list in sync with available vegetables
+            orderVegetables = orderVegetables.intersection(vegetables)
+            saveOrderVegetables()
         }
         .onChange(of: dishes) {
             saveDishes()
+        }
+        .onChange(of: orderVegetables) {
+            saveOrderVegetables()
+        }
+    }
+    
+    // MARK: - Actions
+    
+    private func toggleOrder(for veg: String) {
+        if orderVegetables.contains(veg) {
+            orderVegetables.remove(veg)
+        } else {
+            orderVegetables.insert(veg)
         }
     }
     
@@ -261,6 +356,16 @@ struct ContentView: View {
             }
         } catch {
             print("Failed to decode dishes: \(error)")
+        }
+    }
+    
+    private func saveOrderVegetables() {
+        let array = Array(orderVegetables)
+        UserDefaults.standard.set(array, forKey: orderVegetablesKey)
+    }
+    private func loadOrderVegetables() {
+        if let saved = UserDefaults.standard.stringArray(forKey: orderVegetablesKey) {
+            orderVegetables = Set(saved)
         }
     }
 }
