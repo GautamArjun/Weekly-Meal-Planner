@@ -33,6 +33,7 @@ struct ContentView: View {
     
     // Order list for vegetables (checklist)
     @State private var orderVegetables: Set<String> = []
+    @State private var newOrderItem: String = ""
     
     // Sheet presentation for picking a dish
     @State private var isShowingDishPicker = false
@@ -116,8 +117,8 @@ struct ContentView: View {
             
             // Vegetables Tab
             VStack(alignment: .leading) {
-                // Available Vegetables header
-                Text("Available Vegetables")
+                // Pantry header
+                Text("Pantry")
                     .font(.title2)
                     .bold()
                     .padding(.horizontal)
@@ -166,9 +167,9 @@ struct ContentView: View {
                 // Extra spacing between sections
                 Spacer().frame(height: 16)
                 
-                // Order Vegetables header styled like "Available Vegetables"
+                // Order header styled like "Pantry"
                 HStack {
-                    Text("Order Vegetables")
+                    Text("Order")
                         .font(.title2)
                         .bold()
                     Spacer()
@@ -179,9 +180,33 @@ struct ContentView: View {
                 }
                 .padding(.horizontal)
                 
-                // Order Vegetables content
+                // Add-to-Order input
+                HStack(spacing: 8) {
+                    TextField("Add to order", text: $newOrderItem)
+                        .textFieldStyle(.roundedBorder)
+                    Button {
+                        let trimmed = newOrderItem.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !trimmed.isEmpty else { return }
+                        orderVegetables.insert(trimmed)
+                        newOrderItem = ""
+                    } label: {
+                        Image(systemName: "plus")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(newOrderItem.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+                .padding(.horizontal)
+                .padding(.top, 4)
+                
+                // Order content
                 Group {
-                    if vegetables.isEmpty {
+                    let combinedItems: [String] = {
+                        // Items in Pantry first, then any ordered items not already in Pantry
+                        let extras = orderVegetables.subtracting(vegetables)
+                        return (vegetables + extras.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending })
+                    }()
+                    
+                    if combinedItems.isEmpty {
                         VStack(spacing: 8) {
                             Image(systemName: "cart")
                                 .font(.system(size: 32))
@@ -193,9 +218,9 @@ struct ContentView: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 12)
                     } else {
-                        // Keep a lightweight list-like checklist without full List chrome
+                        // Lightweight checklist
                         VStack(spacing: 0) {
-                            ForEach(vegetables, id: \.self) { veg in
+                            ForEach(combinedItems, id: \.self) { veg in
                                 Button {
                                     toggleOrder(for: veg)
                                 } label: {
@@ -241,7 +266,7 @@ struct ContentView: View {
             // Possible Dishes Tab
             VStack(alignment: .leading) {
                 // Updated heading style to match "Select a Day"
-                Text("Possible Dishes")
+                Text("Menu")
                     .font(.title2)
                     .bold()
                     .padding(.horizontal)
@@ -300,12 +325,13 @@ struct ContentView: View {
             loadDishes()
             loadOrderVegetables()
             // Clean up order list if it contains items not in current vegetables
-            orderVegetables = orderVegetables.intersection(vegetables)
+            orderVegetables = orderVegetables.intersection(vegetables).union(orderVegetables.subtracting(vegetables))
         }
         .onChange(of: vegetables) {
             saveVegetables()
-            // Keep order list in sync with available vegetables
-            orderVegetables = orderVegetables.intersection(vegetables)
+            // Keep order list in sync with available vegetables (but keep extras the user added)
+            let extras = orderVegetables.subtracting(vegetables)
+            orderVegetables = orderVegetables.intersection(vegetables).union(extras)
             saveOrderVegetables()
         }
         .onChange(of: dishes) {
