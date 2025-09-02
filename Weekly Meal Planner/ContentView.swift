@@ -291,10 +291,7 @@ struct ContentView: View {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), spacing: 12)], spacing: 12) {
                         ForEach(dishes) { dish in
                             HStack {
-                                if let systemImage = dish.systemImage {
-                                    Image(systemName: systemImage)
-                                        .foregroundStyle(.secondary)
-                                }
+                                // Removed system image; only show name and delete button
                                 Text(dish.name)
                                 Spacer()
                                 Button(role: .destructive) {
